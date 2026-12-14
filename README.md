@@ -54,20 +54,30 @@ crates/jni/host-test/run.sh       # loads the JNI library in a desktop JVM and c
 
 ## Building the Android app
 
-You need Android Studio (or the Android SDK + NDK), JDK 17, Rust, and
-[cargo-ndk](https://github.com/bbqsrc/cargo-ndk):
+You need the Android SDK and NDK, JDK 17 or 21, Gradle 9.6 or newer, Rust
+(through rustup) and [cargo-ndk](https://github.com/bbqsrc/cargo-ndk). Set
+`ANDROID_HOME` and `ANDROID_NDK_HOME`, then:
 
 ```
-rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-cargo install cargo-ndk --locked
-export ANDROID_NDK_HOME=/path/to/ndk
-cd android
-gradle assembleDebug              # builds the Rust library for every ABI first
+./build_android.sh -d -g          # debug APK, arm64 only
+./build_android.sh -a -g          # release APK, all ABIs
 ```
 
-Or open `android/` in Android Studio. Use `-PskipRust` to reuse libraries already
-in `android/app/src/main/jniLibs`. The CI workflow does the same on every push.
-There is no release signing configuration yet.
+Plain `gradle assembleDebug` in `android/` also works and builds the Rust library
+for every ABI first. Add `-PskipRust` to reuse the libraries already in
+`android/app/src/main/jniLibs`.
+
+## CI and releases
+
+- **CI** (`ci.yml`) runs the Rust format, lint and test checks on pushes to `main`
+  and on pull requests. It does not build the app.
+- **Release Build** (`release.yml`) runs only when started by hand: Actions,
+  Release Build, Run workflow. It audits and tests the Rust code, builds a signed
+  APK and publishes a GitHub release tagged `v<versionName>`. Bump `versionName`
+  and `versionCode` before each release.
+
+The release workflow needs four repository secrets: `KEYSTORE_BASE64`,
+`KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
 
 ## How the Android side talks to Rust
 
@@ -78,9 +88,8 @@ Java exceptions, and a panic never crosses into the JVM.
 
 ## Status
 
-The Rust core, CLI and JNI layer are tested (see above). The Android UI was written
-without access to the Android SDK and has not been compiled or run on a device yet:
-expect to fix a few compile errors on the first build.
+The Rust core, CLI and JNI layer are tested (see above). The Android debug build
+compiles and installs on a device; its features have not all been verified yet.
 
 ## License
 

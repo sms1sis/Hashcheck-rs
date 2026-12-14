@@ -1,0 +1,151 @@
+name: Release Build
+
+# Manual only: Actions -> Release Build -> Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: "Release notes (leave blank to generate from commits)"
+        required: false
+        type: string
+      prerelease:
+        description: "Mark as pre-release"
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  # Fail fast before spending build time.
+  audit:
+    name: Audit and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-audit --locked
+      - run: cargo audit
+      - run: cargo test --workspace
+
+  build:
+    name: Build and release
+    needs: audit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags and history for the release notes
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.6.0
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-ndk --locked
+
+      - name: Extract version
+        id: version
+        run: |
+          VERSION=$(grep 'versionName' android/app/build.gradle.kts | head -1 | awk -F'"' '{print $2}')
+          if [ -z "$VERSION" ]; then
+            echo "ERROR: could not read versionName" >&2; exit 1
+          fi
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Check tag is new
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "ERROR: tag $TAG already exists. Bump versionName." >&2; exit 1
+          fi
+
+      - name: Install NDK
+        run: |
+          NDK=30.0.16248370
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK" >> "$GITHUB_ENV"
+
+      - name: Build Rust libraries
+        run: bash build_android.sh -a
+
+      - name: Decode keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "ERROR: KEYSTORE_BASE64 secret is not set" >&2; exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
+
+      - name: Build release APK
+        run: gradle -p android clean assembleRelease -PskipRust --no-daemon
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
+      - name: Verify signature and package
+        id: apk
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          BUILD_TOOLS=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --verbose "$APK"
+          NAME="HashCheckerRS-universal-$TAG.apk"
+          mv "$APK" "$NAME"
+          sha256sum "$NAME" > "$NAME.sha256"
+          echo "filename=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Generate release notes
+        env:
+          NOTES: ${{ inputs.release_notes }}
+        run: |
+          if [ -n "$NOTES" ]; then
+            printf '%s\n' "$NOTES" > release_notes.md
+          else
+            LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || true)
+            if [ -n "$LAST_TAG" ]; then
+              git log "$LAST_TAG..HEAD" --pretty=format:"- %s" --no-merges > release_notes.md
+            else
+              git log --pretty=format:"- %s" --no-merges -20 > release_notes.md
+            fi
+          fi
+          cat release_notes.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HashCheckerRS-${{ steps.version.outputs.tag }}
+          path: |
+            ${{ steps.apk.outputs.filename }}
+            ${{ steps.apk.outputs.filename }}.sha256
+          retention-days: 90
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Hash Checker RS ${{ steps.version.outputs.tag }}
+          body_path: release_notes.md
+          prerelease: ${{ inputs.prerelease }}
+          fail_on_unmatched_files: true
+          files: |
+            ${{ steps.apk.outputs.filename }}
+            ${{ steps.apk.outputs.filename }}.sha256
+
+      - name: Remove keystore
+        if: always()
+        run: rm -f android/app/release.jks
