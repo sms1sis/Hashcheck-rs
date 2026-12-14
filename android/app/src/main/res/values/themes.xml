@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Only the window behind Compose; all colours come from Material 3 in code. -->
+    <style name="Theme.HashChecker" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

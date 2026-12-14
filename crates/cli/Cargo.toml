@@ -1,0 +1,11 @@
+[package]
+name = "hashcheck"
+description = "Command-line hash generator and verifier"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+clap = { version = "4.5.61", features = ["derive"] }
+hashcheck-core = { path = "../core" }

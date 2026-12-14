@@ -1,0 +1,14 @@
+[package]
+name = "hashcheck-jni"
+description = "JNI bindings of hashcheck-core for the Android app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hashcheck-core = { path = "../core" }
+jni = "0.21"
