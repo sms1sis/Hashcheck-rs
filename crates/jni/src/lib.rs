@@ -9,9 +9,12 @@ use hashcheck_core::{
     Algorithm, HashError, find_entry, hash_reader_multi, hash_text, hashes_equal, is_valid_hex,
     normalize_hash, parse_checksum_file, resolve_algorithm,
 };
-use jni::JNIEnv;
+use jni::Env;
+use jni::EnvUnowned;
 use jni::objects::{JObject, JObjectArray, JString, JValue};
+use jni::strings::JNIString;
 use jni::sys::{JNI_FALSE, JNI_TRUE, jboolean, jint, jobjectArray, jstring};
+use jni::{jni_sig, jni_str};
 use std::fs::File;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -37,9 +40,9 @@ impl From<jni::errors::Error> for Fail {
 /// Run `body`, turning errors and panics into a pending Java exception and
 /// returning `fallback`.
 fn guarded<'l, T>(
-    env: &mut JNIEnv<'l>,
+    env: &mut Env<'l>,
     fallback: T,
-    body: impl FnOnce(&mut JNIEnv<'l>) -> Result<T, Fail>,
+    body: impl FnOnce(&mut Env<'l>) -> Result<T, Fail>,
 ) -> T {
     let failure = match catch_unwind(AssertUnwindSafe(|| body(env))) {
         Ok(Ok(value)) => return value,
@@ -49,19 +52,35 @@ fn guarded<'l, T>(
     match failure {
         Fail::JavaException => {}
         Fail::Cancelled => {
-            let _ = env.throw_new("java/util/concurrent/CancellationException", "cancelled");
+            let _ = env.throw_new(
+                jni_str!("java/util/concurrent/CancellationException"),
+                jni_str!("cancelled"),
+            );
         }
         Fail::Message(msg) => {
-            if !env.exception_check().unwrap_or(false) {
-                let _ = env.throw_new("java/lang/RuntimeException", msg);
+            if !env.exception_check() {
+                let message = JNIString::new(msg);
+                let _ = env.throw_new(jni_str!("java/lang/RuntimeException"), message);
             }
         }
     }
     fallback
 }
 
-fn read_string(env: &mut JNIEnv, s: &JString) -> Result<String, Fail> {
-    Ok(env.get_string(s)?.into())
+fn guarded_native<'l, T>(
+    mut env: EnvUnowned<'l>,
+    fallback: T,
+    body: impl FnOnce(&mut Env<'l>) -> Result<T, Fail>,
+) -> T
+where
+    T: Default,
+{
+    env.with_env(|env| Ok::<T, jni::errors::Error>(guarded(env, fallback, body)))
+        .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+fn read_string(env: &mut Env, s: &JString) -> Result<String, Fail> {
+    Ok(s.try_to_string(env)?)
 }
 
 fn parse_algorithm(name: &str) -> Result<Algorithm, Fail> {
@@ -69,11 +88,11 @@ fn parse_algorithm(name: &str) -> Result<Algorithm, Fail> {
         .map_err(|e| Fail::Message(e.to_string()))
 }
 
-fn read_algorithms(env: &mut JNIEnv, array: &JObjectArray) -> Result<Vec<Algorithm>, Fail> {
-    let len = env.get_array_length(array)?;
-    let mut out = Vec::with_capacity(len.max(0) as usize);
+fn read_algorithms(env: &mut Env, array: &JObjectArray<JString>) -> Result<Vec<Algorithm>, Fail> {
+    let len = array.len(env)?;
+    let mut out = Vec::with_capacity(len);
     for i in 0..len {
-        let item = JString::from(env.get_object_array_element(array, i)?);
+        let item = array.get_element(env, i)?;
         let name = read_string(env, &item)?;
         out.push(parse_algorithm(&name)?);
     }
@@ -83,11 +102,14 @@ fn read_algorithms(env: &mut JNIEnv, array: &JObjectArray) -> Result<Vec<Algorit
     Ok(out)
 }
 
-fn to_java_array<'l>(env: &mut JNIEnv<'l>, items: &[String]) -> Result<JObjectArray<'l>, Fail> {
-    let array = env.new_object_array(items.len() as jint, "java/lang/String", JObject::null())?;
+fn to_java_array<'l>(
+    env: &mut Env<'l>,
+    items: &[String],
+) -> Result<JObjectArray<'l, JString<'l>>, Fail> {
+    let array = JObjectArray::<JString>::new(env, items.len(), &JString::null())?;
     for (i, item) in items.iter().enumerate() {
         let s = env.new_string(item)?;
-        env.set_object_array_element(&array, i as jint, s)?;
+        array.set_element(env, i, &s)?;
     }
     Ok(array)
 }
@@ -114,10 +136,10 @@ fn take_fd(_fd: jint) -> Result<File, Fail> {
 /// `NativeBridge.version(): String`
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_hashcheck_NativeBridge_version<'l>(
-    mut env: JNIEnv<'l>,
+    env: EnvUnowned<'l>,
     _this: JObject<'l>,
 ) -> jstring {
-    guarded(&mut env, std::ptr::null_mut(), |env| {
+    guarded_native(env, std::ptr::null_mut(), |env| {
         Ok(env.new_string(env!("CARGO_PKG_VERSION"))?.into_raw())
     })
 }
@@ -125,10 +147,10 @@ pub extern "system" fn Java_app_hashcheck_NativeBridge_version<'l>(
 /// `NativeBridge.algorithms(): Array<String>` – every supported algorithm name.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_hashcheck_NativeBridge_algorithms<'l>(
-    mut env: JNIEnv<'l>,
+    env: EnvUnowned<'l>,
     _this: JObject<'l>,
 ) -> jobjectArray {
-    guarded(&mut env, std::ptr::null_mut(), |env| {
+    guarded_native(env, std::ptr::null_mut(), |env| {
         let names: Vec<String> = Algorithm::ALL
             .iter()
             .map(|a| a.name().to_string())
@@ -140,12 +162,12 @@ pub extern "system" fn Java_app_hashcheck_NativeBridge_algorithms<'l>(
 /// `NativeBridge.hashText(algorithm: String, text: String): String`
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_hashcheck_NativeBridge_hashText<'l>(
-    mut env: JNIEnv<'l>,
+    env: EnvUnowned<'l>,
     _this: JObject<'l>,
     algorithm: JString<'l>,
     text: JString<'l>,
 ) -> jstring {
-    guarded(&mut env, std::ptr::null_mut(), |env| {
+    guarded_native(env, std::ptr::null_mut(), |env| {
         let algo = parse_algorithm(&read_string(env, &algorithm)?)?;
         let text = read_string(env, &text)?;
         Ok(env.new_string(hash_text(algo, &text))?.into_raw())
@@ -160,15 +182,15 @@ pub extern "system" fn Java_app_hashcheck_NativeBridge_hashText<'l>(
 /// `false` to cancel, which throws `CancellationException`.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_hashcheck_NativeBridge_hashFd<'l>(
-    mut env: JNIEnv<'l>,
+    env: EnvUnowned<'l>,
     _this: JObject<'l>,
-    algorithms: JObjectArray<'l>,
+    algorithms: JObjectArray<'l, JString<'l>>,
     fd: jint,
     listener: JObject<'l>,
 ) -> jobjectArray {
     // Own the descriptor first so it is closed on every path out of here.
     let file = take_fd(fd);
-    guarded(&mut env, std::ptr::null_mut(), |env| {
+    guarded_native(env, std::ptr::null_mut(), |env| {
         let file = file?;
         let algos = read_algorithms(env, &algorithms)?;
 
@@ -181,8 +203,8 @@ pub extern "system" fn Java_app_hashcheck_NativeBridge_hashFd<'l>(
             last_reported = done;
             let call = env.call_method(
                 &listener,
-                "onProgress",
-                "(J)Z",
+                jni_str!("onProgress"),
+                jni_sig!("(J)Z"),
                 &[JValue::Long(done as i64)],
             );
             match call.and_then(|v| v.z()) {
@@ -208,12 +230,12 @@ pub extern "system" fn Java_app_hashcheck_NativeBridge_hashFd<'l>(
 /// `NativeBridge.compare(a: String, b: String): Boolean` – tolerant hash equality.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_hashcheck_NativeBridge_compare<'l>(
-    mut env: JNIEnv<'l>,
+    env: EnvUnowned<'l>,
     _this: JObject<'l>,
     a: JString<'l>,
     b: JString<'l>,
 ) -> jboolean {
-    guarded(&mut env, JNI_FALSE, |env| {
+    guarded_native(env, JNI_FALSE, |env| {
         let a = read_string(env, &a)?;
         let b = read_string(env, &b)?;
         Ok(if hashes_equal(&a, &b) {
@@ -227,11 +249,11 @@ pub extern "system" fn Java_app_hashcheck_NativeBridge_compare<'l>(
 /// `NativeBridge.isValidHex(s: String): Boolean`
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_hashcheck_NativeBridge_isValidHex<'l>(
-    mut env: JNIEnv<'l>,
+    env: EnvUnowned<'l>,
     _this: JObject<'l>,
     s: JString<'l>,
 ) -> jboolean {
-    guarded(&mut env, JNI_FALSE, |env| {
+    guarded_native(env, JNI_FALSE, |env| {
         let s = read_string(env, &s)?;
         Ok(if is_valid_hex(&s) {
             JNI_TRUE
@@ -244,11 +266,11 @@ pub extern "system" fn Java_app_hashcheck_NativeBridge_isValidHex<'l>(
 /// `NativeBridge.normalizeHash(s: String): String`
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_hashcheck_NativeBridge_normalizeHash<'l>(
-    mut env: JNIEnv<'l>,
+    env: EnvUnowned<'l>,
     _this: JObject<'l>,
     s: JString<'l>,
 ) -> jstring {
-    guarded(&mut env, std::ptr::null_mut(), |env| {
+    guarded_native(env, std::ptr::null_mut(), |env| {
         let s = read_string(env, &s)?;
         Ok(env.new_string(normalize_hash(&s))?.into_raw())
     })
@@ -259,11 +281,11 @@ pub extern "system" fn Java_app_hashcheck_NativeBridge_normalizeHash<'l>(
 /// Empty if the text is not valid hex.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_hashcheck_NativeBridge_detectAlgorithms<'l>(
-    mut env: JNIEnv<'l>,
+    env: EnvUnowned<'l>,
     _this: JObject<'l>,
     hash: JString<'l>,
 ) -> jobjectArray {
-    guarded(&mut env, std::ptr::null_mut(), |env| {
+    guarded_native(env, std::ptr::null_mut(), |env| {
         let hash = read_string(env, &hash)?;
         let names: Vec<String> = if is_valid_hex(&hash) {
             Algorithm::candidates_for_hex_len(normalize_hash(&hash).len())
@@ -281,10 +303,10 @@ pub extern "system" fn Java_app_hashcheck_NativeBridge_detectAlgorithms<'l>(
 /// only catch accidental corruption, not deliberate tampering.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_hashcheck_NativeBridge_weakAlgorithms<'l>(
-    mut env: JNIEnv<'l>,
+    env: EnvUnowned<'l>,
     _this: JObject<'l>,
 ) -> jobjectArray {
-    guarded(&mut env, std::ptr::null_mut(), |env| {
+    guarded_native(env, std::ptr::null_mut(), |env| {
         let names: Vec<String> = Algorithm::ALL
             .iter()
             .filter(|a| a.is_weak())
@@ -301,12 +323,12 @@ pub extern "system" fn Java_app_hashcheck_NativeBridge_weakAlgorithms<'l>(
 /// `algorithmName` is empty if the algorithm cannot be determined.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_hashcheck_NativeBridge_lookupChecksum<'l>(
-    mut env: JNIEnv<'l>,
+    env: EnvUnowned<'l>,
     _this: JObject<'l>,
     checksum_file_text: JString<'l>,
     file_name: JString<'l>,
 ) -> jobjectArray {
-    guarded(&mut env, std::ptr::null_mut(), |env| {
+    guarded_native(env, std::ptr::null_mut(), |env| {
         let text = read_string(env, &checksum_file_text)?;
         let name = read_string(env, &file_name)?;
         let entries = parse_checksum_file(&text);
@@ -330,11 +352,11 @@ pub extern "system" fn Java_app_hashcheck_NativeBridge_lookupChecksum<'l>(
 /// file format does not name one.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_app_hashcheck_NativeBridge_parseChecksumFile<'l>(
-    mut env: JNIEnv<'l>,
+    env: EnvUnowned<'l>,
     _this: JObject<'l>,
     text: JString<'l>,
 ) -> jobjectArray {
-    guarded(&mut env, std::ptr::null_mut(), |env| {
+    guarded_native(env, std::ptr::null_mut(), |env| {
         let text = read_string(env, &text)?;
         let mut flat = Vec::new();
         for entry in parse_checksum_file(&text) {
