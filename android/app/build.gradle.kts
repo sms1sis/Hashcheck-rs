@@ -11,8 +11,8 @@ android {
         applicationId = "app.hashcheck"
         minSdk = 23
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
 
         ndk {
             // 32-bit ARM is still common on budget phones; x86_64 is for emulators.
