@@ -1,7 +1,7 @@
 use crate::Algorithm;
 use md5::Digest;
 use rayon::prelude::*;
-use sha3::Digest as Sha3Digest;
+use sha1::Digest as Sha1Digest;
 
 /// Below this many bytes, handing work to other threads costs more than it saves.
 const BLAKE3_PARALLEL_MIN: usize = 128 * 1024;
