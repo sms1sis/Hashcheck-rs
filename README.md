@@ -1,11 +1,27 @@
 # Hash Checker RS
 
+[![CI](https://github.com/sms1sis/Hashcheck-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/sms1sis/Hashcheck-rs/actions/workflows/ci.yml)
+[![License: GPL v3+](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
+
 A Rust rewrite of the [Hash Checker](https://github.com/hash-checker/hash-checker)
 Android app: generate hashes of text, files and folders, and compare them with
 the hash you were given. The hashing runs in Rust; the Android app is a thin
 Kotlin/Compose shell around it, and the same core powers a command-line tool.
 
 This is a fresh implementation, not a fork. No code from the original was used.
+
+## Install
+
+Download `HashCheckerRS-universal-v<version>.apk` from the
+[Releases](https://github.com/sms1sis/Hashcheck-rs/releases) page and open it on
+your phone (Android 6.0 or newer). Each release also has a `.sha256` file, so you
+can check the download:
+
+```
+sha256sum -c HashCheckerRS-universal-v0.1.0.apk.sha256
+```
+
+The app can tell you when a newer release exists (menu, **Check for updates**).
 
 ## What it does
 
@@ -90,8 +106,25 @@ Java exceptions, and a panic never crosses into the JVM.
 
 ## Status
 
-The Rust core, CLI and JNI layer are tested (see above). The Android debug build
-compiles and installs on a device; its features have not all been verified yet.
+The Rust core, CLI and JNI layer are tested (see above). The Android app builds
+and installs on a device. It has no automated UI tests yet.
+
+## Privacy
+
+Hashing happens on the device. The app asks for one permission, internet, and uses
+it for one request: when you choose **Check for updates**, it asks the GitHub API
+for the latest release. It has no analytics, no ads and no accounts. Files are
+opened through the system file picker, so it needs no storage permission.
+
+## Contributing
+
+Issues and pull requests are welcome. Before sending a change, run:
+
+```
+cargo fmt --all
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
 
 ## License
 

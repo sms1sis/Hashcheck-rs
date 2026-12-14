@@ -1,5 +1,6 @@
 package app.hashcheck
 
+import android.content.ClipData
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +10,10 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -17,31 +22,59 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 
 /** Folder results beyond this many are not drawn (they are still in the copied checksum list). */
 private const val MAX_FOLDER_ROWS = 200
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun HashScreen(vm: HashViewModel = viewModel()) {
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+
+    fun copy(label: String, value: String) {
+        scope.launch {
+            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, value)))
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar("Copied")
+        }
+    }
+
+    fun pasteExpected() {
+        scope.launch {
+            val clip = clipboard.getClipEntry()?.clipData
+            val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).text?.toString() else null
+            if (!text.isNullOrBlank()) vm.updateExpected(text.trim())
+        }
+    }
 
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.onFilePicked(uri)
@@ -53,24 +86,18 @@ fun HashScreen(vm: HashViewModel = viewModel()) {
         if (uri != null) vm.onFolderPicked(uri)
     }
 
-    Scaffold { inner ->
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("Hash Checker") }, actions = { AppMenu() }) },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { inner ->
         Column(
             modifier = Modifier
                 .padding(inner)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Hash Checker",
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.weight(1f),
-                )
-                AppMenu()
-            }
-
-            TabRow(selectedTabIndex = vm.mode.ordinal) {
+            PrimaryTabRow(selectedTabIndex = vm.mode.ordinal) {
                 InputMode.entries.forEach { m ->
                     Tab(
                         selected = vm.mode == m,
@@ -105,7 +132,7 @@ fun HashScreen(vm: HashViewModel = viewModel()) {
             }
 
             // ---- algorithms ----
-            Text("Algorithms", style = MaterialTheme.typography.labelLarge)
+            Text("Algorithms", style = MaterialTheme.typography.titleSmall)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -137,7 +164,7 @@ fun HashScreen(vm: HashViewModel = viewModel()) {
                     textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { clipboard.getText()?.text?.let(vm::updateExpected) }) {
+                    TextButton(onClick = { pasteExpected() }) {
                         Text("Paste")
                     }
                     if (vm.mode == InputMode.File) {
@@ -153,14 +180,14 @@ fun HashScreen(vm: HashViewModel = viewModel()) {
 
             // ---- run / cancel ----
             if (vm.busy) {
-                OutlinedButton(onClick = vm::cancel) { Text("Cancel") }
+                OutlinedButton(onClick = vm::cancel, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = vm::compute) {
-                        Text(if (vm.mode == InputMode.Folder) "Hash folder" else "Compute")
-                    }
-                    if (vm.results.isNotEmpty() || vm.folderItems.isNotEmpty()) {
-                        OutlinedButton(onClick = vm::clearResults) { Text("Clear results") }
+                Button(onClick = vm::compute, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (vm.mode == InputMode.Folder) "Hash folder" else "Compute")
+                }
+                if (vm.results.isNotEmpty() || vm.folderItems.isNotEmpty()) {
+                    OutlinedButton(onClick = vm::clearResults, modifier = Modifier.fillMaxWidth()) {
+                        Text("Clear results")
                     }
                 }
             }
@@ -177,39 +204,14 @@ fun HashScreen(vm: HashViewModel = viewModel()) {
 
             // ---- verdict and results ----
             val verdict = vm.matchedAlgorithm()
-            if (verdict != null) {
-                val ok = verdict.isNotEmpty()
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (ok) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.errorContainer
-                        },
-                    ),
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            if (ok) "Match ($verdict)" else "Does not match",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        if (!ok) {
-                            Text(
-                                "Check that the right algorithm is selected for this hash.",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-                }
-            }
+            if (verdict != null) VerdictCard(ok = verdict.isNotEmpty(), algorithm = verdict)
 
             vm.results.forEach { r ->
                 ResultCard(
                     result = r,
                     weak = r.algorithm in vm.weakAlgorithms,
                     matched = vm.expected.isNotBlank() && NativeBridge.compare(vm.expected, r.hex),
-                    onCopy = { clipboard.setText(AnnotatedString(r.hex)) },
+                    onCopy = { copy(r.algorithm, r.hex) },
                 )
             }
 
@@ -218,7 +220,12 @@ fun HashScreen(vm: HashViewModel = viewModel()) {
                     "${vm.folderAlgorithm ?: ""} · ${vm.folderItems.size} files",
                     style = MaterialTheme.typography.titleSmall,
                 )
-                vm.folderItems.take(MAX_FOLDER_ROWS).forEach { FolderRow(it) }
+                OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                    vm.folderItems.take(MAX_FOLDER_ROWS).forEachIndexed { index, item ->
+                        if (index > 0) HorizontalDivider()
+                        FolderRow(item)
+                    }
+                }
                 if (vm.folderItems.size > MAX_FOLDER_ROWS) {
                     Text(
                         "… and ${vm.folderItems.size - MAX_FOLDER_ROWS} more. All of them are in the copied list.",
@@ -226,7 +233,7 @@ fun HashScreen(vm: HashViewModel = viewModel()) {
                     )
                 }
                 if (!vm.busy) {
-                    Button(onClick = { clipboard.setText(AnnotatedString(vm.folderChecksumFile())) }) {
+                    Button(onClick = { copy("Checksums", vm.folderChecksumFile()) }) {
                         Text("Copy checksum list")
                     }
                 }
@@ -236,23 +243,61 @@ fun HashScreen(vm: HashViewModel = viewModel()) {
                 "Hashing runs on this device in Rust ${NativeBridge.version()}. " +
                     "Your files and text never leave it.",
                 style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
 }
 
 @Composable
-private fun PickerRow(label: String, button: String, onClick: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+private fun VerdictCard(ok: Boolean, algorithm: String) {
+    val container = if (ok) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer
+    val content = if (ok) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
     ) {
-        Button(onClick = onClick) { Text(button) }
-        Text(
-            label,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        Row(
+            Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = if (ok) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                contentDescription = null,
+                modifier = Modifier.size(28.dp),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    if (ok) "Match ($algorithm)" else "Does not match",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (!ok) {
+                    Text(
+                        "Check that the right algorithm is selected for this hash.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickerRow(label: String, button: String, onClick: () -> Unit) {
+    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                label,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            OutlinedButton(onClick = onClick) { Text(button) }
+        }
     }
 }
 
@@ -287,7 +332,7 @@ private fun ResultCard(result: HashResult, weak: Boolean, matched: Boolean, onCo
 
 @Composable
 private fun FolderRow(item: FolderItem) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(item.path, style = MaterialTheme.typography.bodyMedium)
         if (item.hex != null) {
             Text(
