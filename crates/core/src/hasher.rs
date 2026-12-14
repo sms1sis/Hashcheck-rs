@@ -1,5 +1,5 @@
 use crate::Algorithm;
-use digest::Digest;
+use md5::Digest;
 use rayon::prelude::*;
 
 /// Below this many bytes, handing work to other threads costs more than it saves.
