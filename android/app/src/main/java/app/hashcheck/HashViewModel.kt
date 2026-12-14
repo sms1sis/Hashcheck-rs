@@ -11,12 +11,14 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicInteger
 
 enum class InputMode { Text, File, Folder }
 
@@ -24,6 +26,9 @@ data class HashResult(val algorithm: String, val hex: String)
 
 /** One file of a hashed folder: either [hex] or [error] is set. */
 data class FolderItem(val path: String, val hex: String?, val error: String?)
+
+/** Upper limit on files hashed at once; more mostly adds heat and contention. */
+private const val MAX_FOLDER_WORKERS = 4
 
 /** Thrown inside a hashing job when the user pressed Cancel. */
 private class HashingCancelled : Exception()
@@ -203,6 +208,11 @@ class HashViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Remove computed hashes and messages. The chosen input is kept. */
+    fun clearResults() {
+        if (!busy) clearOutput()
+    }
+
     fun cancel() {
         cancelRequested = true
     }
@@ -248,18 +258,41 @@ class HashViewModel(application: Application) : AndroidViewModel(application) {
                 ?: throw IOException("Cannot open the folder.")
             val files = ArrayList<Pair<String, Uri>>()
             collectFiles(root, "", files)
-            for ((index, entry) in files.withIndex()) {
-                if (cancelRequested) throw HashingCancelled()
-                progress = index.toFloat() / files.size
-                val (path, uri) = entry
-                val item = try {
-                    FolderItem(path, hashUri(uri, listOf(algo)).first(), null)
-                } catch (e: HashingCancelled) {
-                    throw e
-                } catch (e: Exception) {
-                    FolderItem(path, null, e.message ?: "Could not read this file.")
+
+            // Hash a few files at once. Results are published in file order.
+            val workers = Runtime.getRuntime().availableProcessors().coerceIn(1, MAX_FOLDER_WORKERS)
+            val results = arrayOfNulls<FolderItem>(files.size)
+            val next = AtomicInteger(0)
+            val lock = Any()
+            var done = 0
+            var published = 0
+            coroutineScope {
+                repeat(workers) {
+                    launch {
+                        while (true) {
+                            if (cancelRequested) throw HashingCancelled()
+                            val index = next.getAndIncrement()
+                            if (index >= files.size) break
+                            val (path, uri) = files[index]
+                            val item = try {
+                                FolderItem(path, hashUri(uri, listOf(algo)).first(), null)
+                            } catch (e: HashingCancelled) {
+                                throw e
+                            } catch (e: Exception) {
+                                FolderItem(path, null, e.message ?: "Could not read this file.")
+                            }
+                            synchronized(lock) {
+                                results[index] = item
+                                done++
+                                progress = done.toFloat() / files.size
+                                while (published < results.size && results[published] != null) {
+                                    folderItems.add(results[published]!!)
+                                    published++
+                                }
+                            }
+                        }
+                    }
                 }
-                folderItems.add(item)
             }
         }
     }

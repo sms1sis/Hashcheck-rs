@@ -21,7 +21,9 @@ This is a fresh implementation, not a fork. No code from the original was used.
 | Light and dark theme | yes | yes (Material You colours on Android 12+) |
 
 MD5, SHA-1 and CRC-32 are labelled as catching accidental corruption only.
-The Android app requests no permissions and has no network access.
+The Android app's only permission is internet access, used when you choose
+**Check for updates** (it asks GitHub for the latest release). Files and text are
+never uploaded.
 
 ## Layout
 

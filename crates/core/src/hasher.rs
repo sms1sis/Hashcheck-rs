@@ -1,5 +1,10 @@
 use crate::Algorithm;
 use digest::Digest;
+use rayon::prelude::*;
+
+/// Below this many bytes, handing work to other threads costs more than it saves.
+const BLAKE3_PARALLEL_MIN: usize = 128 * 1024;
+const MULTI_PARALLEL_MIN: usize = 64 * 1024;
 
 enum State {
     Md5(md5::Md5),
@@ -53,7 +58,13 @@ impl Hasher {
             State::Sha3_256(h) => h.update(data),
             State::Sha3_512(h) => h.update(data),
             State::Blake3(h) => {
-                h.update(data);
+                // Same digest either way; BLAKE3 is a tree hash, so it can
+                // split one large buffer across cores.
+                if data.len() >= BLAKE3_PARALLEL_MIN {
+                    h.update_rayon(data);
+                } else {
+                    h.update(data);
+                }
             }
         }
     }
@@ -93,9 +104,15 @@ impl MultiHasher {
         }
     }
 
+    /// With several algorithms and a large buffer, they run in parallel over
+    /// the same data.
     pub fn update(&mut self, data: &[u8]) {
-        for h in &mut self.hashers {
-            h.update(data);
+        if self.hashers.len() > 1 && data.len() >= MULTI_PARALLEL_MIN {
+            self.hashers.par_iter_mut().for_each(|h| h.update(data));
+        } else {
+            for h in &mut self.hashers {
+                h.update(data);
+            }
         }
     }
 

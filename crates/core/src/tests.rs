@@ -340,10 +340,15 @@ fn hash_dir_is_sorted_recursive_and_round_trips() {
     std::fs::write(dir.0.join("a.txt"), "").unwrap();
     std::fs::write(dir.0.join("sub/deeper/c.txt"), "abc").unwrap();
 
-    let mut visited = Vec::new();
-    let items = hash_dir(Algorithm::Sha256, &dir.0, |p| visited.push(p.to_string())).unwrap();
+    let visited = std::sync::Mutex::new(Vec::new());
+    let items = hash_dir(Algorithm::Sha256, &dir.0, |p| {
+        visited.lock().unwrap().push(p.to_string())
+    })
+    .unwrap();
     let names: Vec<_> = items.iter().map(|i| i.rel_path.as_str()).collect();
     assert_eq!(names, ["a.txt", "b.txt", "sub/deeper/c.txt"]);
+    let mut visited = visited.into_inner().unwrap();
+    visited.sort();
     assert_eq!(visited, names);
     assert_eq!(items[0].result.as_deref(), Ok(HASH_B));
     assert_eq!(items[2].result.as_deref(), Ok(HASH_A));
@@ -353,4 +358,17 @@ fn hash_dir_is_sorted_recursive_and_round_trips() {
     let results = check_entries(&parse_checksum_file(&text), &dir.0, None);
     assert_eq!(results.len(), 3);
     assert!(results.iter().all(|r| matches!(r.status, CheckStatus::Ok)));
+}
+
+#[test]
+fn parallel_paths_match_one_shot_hashing() {
+    // Larger than both parallel thresholds and not a multiple of the buffer.
+    let data: Vec<u8> = (0..3 * 1024 * 1024 + 17).map(|i| (i % 251) as u8).collect();
+    let all = hash_reader_multi(&Algorithm::ALL, &data[..], |_| true).unwrap();
+    for (algorithm, hex) in all {
+        // Small pieces stay on the single-threaded path.
+        let mut serial = Hasher::new(algorithm);
+        data.chunks(4096).for_each(|c| serial.update(c));
+        assert_eq!(hex, serial.finalize_hex(), "{algorithm}");
+    }
 }

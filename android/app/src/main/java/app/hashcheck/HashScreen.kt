@@ -61,7 +61,14 @@ fun HashScreen(vm: HashViewModel = viewModel()) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Hash Checker", style = MaterialTheme.typography.headlineSmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Hash Checker",
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                AppMenu()
+            }
 
             TabRow(selectedTabIndex = vm.mode.ordinal) {
                 InputMode.entries.forEach { m ->
@@ -148,8 +155,13 @@ fun HashScreen(vm: HashViewModel = viewModel()) {
             if (vm.busy) {
                 OutlinedButton(onClick = vm::cancel) { Text("Cancel") }
             } else {
-                Button(onClick = vm::compute) {
-                    Text(if (vm.mode == InputMode.Folder) "Hash folder" else "Compute")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = vm::compute) {
+                        Text(if (vm.mode == InputMode.Folder) "Hash folder" else "Compute")
+                    }
+                    if (vm.results.isNotEmpty() || vm.folderItems.isNotEmpty()) {
+                        OutlinedButton(onClick = vm::clearResults) { Text("Clear results") }
+                    }
                 }
             }
             vm.progress?.let { p ->
@@ -222,7 +234,7 @@ fun HashScreen(vm: HashViewModel = viewModel()) {
 
             Text(
                 "Hashing runs on this device in Rust ${NativeBridge.version()}. " +
-                    "The app has no internet access.",
+                    "Your files and text never leave it.",
                 style = MaterialTheme.typography.labelSmall,
             )
         }

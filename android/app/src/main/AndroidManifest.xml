@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- No permissions on purpose: files are picked through the system file picker,
-         and the app never touches the network. -->
+    <!-- Files are picked through the system file picker, so no storage permission.
+         INTERNET is only for the "Check for updates" menu item. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="false"

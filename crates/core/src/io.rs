@@ -4,8 +4,9 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
 
-/// Read buffer size. Small enough for low-memory phones.
-pub const BUF_SIZE: usize = 128 * 1024;
+/// Read buffer size. Large enough to be worth splitting across cores, small
+/// enough for a few concurrent files on low-memory phones.
+pub const BUF_SIZE: usize = 1024 * 1024;
 
 #[derive(Debug)]
 pub enum HashError {

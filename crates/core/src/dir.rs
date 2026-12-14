@@ -1,4 +1,5 @@
 use crate::{Algorithm, hash_file};
+use rayon::prelude::*;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -32,30 +33,33 @@ pub fn walk_files(root: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-/// Hash every file under `root`. `on_file` is called with each relative path
-/// just before it is hashed. Unreadable files are reported in their item and
-/// do not stop the walk.
+/// Hash every file under `root`, several files at a time. The returned items are
+/// in the same sorted order as [`walk_files`]. `on_file` is called with each
+/// relative path just before it is hashed, from worker threads and in no fixed
+/// order. Unreadable files are reported in their item and do not stop the walk.
 pub fn hash_dir(
     algorithm: Algorithm,
     root: &Path,
-    mut on_file: impl FnMut(&str),
+    on_file: impl Fn(&str) + Sync,
 ) -> io::Result<Vec<DirItem>> {
-    let mut items = Vec::new();
-    for path in walk_files(root)? {
-        let rel = path
-            .strip_prefix(root)
-            .unwrap_or(&path)
-            .components()
-            .map(|c| c.as_os_str().to_string_lossy())
-            .collect::<Vec<_>>()
-            .join("/");
-        on_file(&rel);
-        let result = hash_file(algorithm, &path).map_err(|e| e.to_string());
-        items.push(DirItem {
-            rel_path: rel,
-            result,
-        });
-    }
+    let items = walk_files(root)?
+        .par_iter()
+        .map(|path| {
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(path)
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
+            on_file(&rel);
+            let result = hash_file(algorithm, path).map_err(|e| e.to_string());
+            DirItem {
+                rel_path: rel,
+                result,
+            }
+        })
+        .collect();
     Ok(items)
 }
 
