@@ -75,7 +75,7 @@ jobs:
       - name: Install NDK
         run: |
           NDK=30.0.16248370
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "ndk;$NDK"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK" >> "$GITHUB_ENV"
 
       - name: Build Rust libraries
