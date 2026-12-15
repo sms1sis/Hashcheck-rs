@@ -269,7 +269,7 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "hashcheck"
-version = "1.1.0"
+version = "0.3.0"
 dependencies = [
  "clap",
  "hashcheck-core",
@@ -277,7 +277,7 @@ dependencies = [
 
 [[package]]
 name = "hashcheck-core"
-version = "1.1.0"
+version = "0.3.0"
 dependencies = [
  "blake2",
  "blake3",
@@ -292,7 +292,7 @@ dependencies = [
 
 [[package]]
 name = "hashcheck-jni"
-version = "1.1.0"
+version = "0.3.0"
 dependencies = [
  "hashcheck-core",
  "jni",

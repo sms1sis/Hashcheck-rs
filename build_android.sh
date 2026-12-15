@@ -20,7 +20,7 @@ usage() {
 
 while getopts "dagh" opt; do
   case $opt in
-    d) BUILD_MODE="debug"; CARGO_FLAGS=""; GRADLE_TASK="assembleDebug" ;;
+    d) BUILD_MODE="debug"; CARGO_FLAGS=""; GRADLE_TASK="installDebug" ;;
     a) ABIS=("arm64-v8a" "armeabi-v7a" "x86_64") ;;
     g) BUILD_APK=1 ;;
     h) usage; exit 0 ;;
