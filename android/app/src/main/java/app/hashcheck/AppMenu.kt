@@ -3,6 +3,13 @@ package app.hashcheck
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -10,6 +17,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,16 +27,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 private const val AUTHOR = "sms1sis"
 private const val SOURCE_URL = "https://github.com/sms1sis/Hashcheck-rs"
 
-private enum class MenuDialog { None, About, Update }
+private enum class MenuDialog { None, About, Update, Theme }
 
-/** The ⋮ menu in the title row: update check and app information. */
+/** The ⋮ menu in the title row: theme, update check and app information. */
 @Composable
 fun AppMenu() {
     val context = LocalContext.current
@@ -43,6 +54,13 @@ fun AppMenu() {
             Icon(Icons.Filled.MoreVert, contentDescription = "More options")
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text("Theme") },
+                onClick = {
+                    expanded = false
+                    dialog = MenuDialog.Theme
+                },
+            )
             DropdownMenuItem(
                 text = { Text("Check for updates") },
                 onClick = {
@@ -64,7 +82,41 @@ fun AppMenu() {
         MenuDialog.None -> Unit
         MenuDialog.About -> AboutDialog(version) { dialog = MenuDialog.None }
         MenuDialog.Update -> UpdateDialog(version) { dialog = MenuDialog.None }
+        MenuDialog.Theme -> ThemeDialog { dialog = MenuDialog.None }
     }
+}
+
+/** Pick System / Light / Dark / AMOLED. The choice applies at once and is remembered. */
+@Composable
+private fun ThemeDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Theme") },
+        text = {
+            Column(Modifier.selectableGroup()) {
+                ThemeMode.entries.forEach { option ->
+                    val selected = ThemeSettings.mode == option
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(
+                                selected = selected,
+                                onClick = { ThemeSettings.set(context, option) },
+                                role = Role.RadioButton,
+                            )
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = selected, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Text(option.label)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }
 
 @Composable

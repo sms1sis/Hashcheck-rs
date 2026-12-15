@@ -28,7 +28,7 @@ object NativeBridge {
     /** Names of every supported algorithm, in display order. */
     external fun algorithms(): Array<String>
 
-    /** Names of algorithms that only catch accidental corruption (MD5, SHA-1, CRC-32). */
+    /** Names of algorithms that only catch accidental corruption (MD5, SHA-1, CRC-32, FNV-1a). */
     external fun weakAlgorithms(): Array<String>
 
     /** Hash the UTF-8 bytes of [text]. */
