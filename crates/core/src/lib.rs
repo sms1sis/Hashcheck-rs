@@ -10,6 +10,7 @@ mod algorithm;
 mod checksum;
 mod compare;
 mod dir;
+mod fnv;
 mod hasher;
 mod io;
 

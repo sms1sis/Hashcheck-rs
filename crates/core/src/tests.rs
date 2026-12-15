@@ -174,9 +174,18 @@ fn algorithm_names_parse_loosely() {
 
 #[test]
 fn candidates_by_length() {
-    assert_eq!(Algorithm::candidates_for_hex_len(32), vec![Algorithm::Md5]);
+    assert_eq!(
+        Algorithm::candidates_for_hex_len(32),
+        vec![Algorithm::Md5, Algorithm::Fnv1a128]
+    );
     assert_eq!(Algorithm::candidates_for_hex_len(64)[0], Algorithm::Sha256);
-    assert_eq!(Algorithm::candidates_for_hex_len(64).len(), 3);
+    assert_eq!(Algorithm::candidates_for_hex_len(64).len(), 4);
+    assert_eq!(Algorithm::candidates_for_hex_len(128)[0], Algorithm::Sha512);
+    assert_eq!(Algorithm::candidates_for_hex_len(8)[0], Algorithm::Crc32);
+    assert_eq!(
+        Algorithm::candidates_for_hex_len(256),
+        vec![Algorithm::Fnv1a1024]
+    );
     assert!(Algorithm::candidates_for_hex_len(33).is_empty());
     for algo in Algorithm::ALL {
         assert!(Algorithm::candidates_for_hex_len(algo.hex_len()).contains(&algo));
@@ -371,4 +380,151 @@ fn parallel_paths_match_one_shot_hashing() {
         data.chunks(4096).for_each(|c| serial.update(c));
         assert_eq!(hex, serial.finalize_hex(), "{algorithm}");
     }
+}
+
+// ---- SHA3-224/384, BLAKE2b, FNV-1a ----------------------------------------
+
+#[test]
+fn extra_abc_vectors() {
+    // SHA3-224/384, BLAKE2b-512 from Python hashlib; FNV-1a from an independent reference.
+    let cases = [
+        (
+            Algorithm::Sha3_224,
+            "e642824c3f8cf24ad09234ee7d3c766fc9a3a5168d0c94ad73b46fdf",
+        ),
+        (
+            Algorithm::Sha3_384,
+            "ec01498288516fc926459f58e2c6ad8df9b473cb0fc08c2596da7cf0e49be4b298d88cea927ac7f539f1edf228376d25",
+        ),
+        (
+            Algorithm::Blake2b,
+            "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923",
+        ),
+        (Algorithm::Fnv1a32, "1a47e90b"),
+        (Algorithm::Fnv1a64, "e71fa2190541574b"),
+        (Algorithm::Fnv1a128, "a68d622cec8b5822836dbc7977af7f3b"),
+        (
+            Algorithm::Fnv1a256,
+            "8b0e658c2f1c837f90d6c7e359de3a1784bd1d30340f770be97fd65817736f4b",
+        ),
+        (
+            Algorithm::Fnv1a512,
+            "142433ed48a78bb429a7dba8911e8824dcd76c02620000000000001f96475fbd69323ab91bbf83bd3e36fbfd7d0c038b1075dbff4f7a2150e9f28b6e798100d3",
+        ),
+        (
+            Algorithm::Fnv1a1024,
+            "000000000001868ce88bd2c7cdc5fa5e52ebb9925ff5ea668dff4576aa4ba65819176ce6b925a8420606e2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000011d09af071cf00b53007a8e594c73348a3dbb339aead4953fdf93cfff54816f5e2d1e29c8f4f",
+        ),
+    ];
+    for (algo, expected) in cases {
+        assert_eq!(hash_text(algo, "abc"), expected, "{algo}");
+    }
+}
+
+#[test]
+fn extra_empty_input_vectors() {
+    // FNV-1a of nothing is its offset basis.
+    let cases = [
+        (
+            Algorithm::Sha3_224,
+            "6b4e03423667dbb73b6e15454f0eb1abd4597f9a1b078e3f5b5a6bc7",
+        ),
+        (
+            Algorithm::Sha3_384,
+            "0c63a75b845e4f7d01107d852e4c2485c51a50aaaa94fc61995e71bbee983a2ac3713831264adb47fb6bd1e058d5f004",
+        ),
+        (
+            Algorithm::Blake2b,
+            "786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce",
+        ),
+        (Algorithm::Fnv1a32, "811c9dc5"),
+        (Algorithm::Fnv1a64, "cbf29ce484222325"),
+        (Algorithm::Fnv1a128, "6c62272e07bb014262b821756295c58d"),
+        (
+            Algorithm::Fnv1a256,
+            "dd268dbcaac550362d98c384c4e576ccc8b1536847b6bbb31023b4c8caee0535",
+        ),
+        (
+            Algorithm::Fnv1a512,
+            "b86db0b1171f4416dca1e50f309990acac87d059c90000000000000000000d21e948f68a34c192f62ea79bc942dbe7ce182036415f56e34bac982aac4afe9fd9",
+        ),
+        (
+            Algorithm::Fnv1a1024,
+            "0000000000000000005f7a76758ecc4d32e56d5a591028b74b29fc4223fdada16c3bf34eda3674da9a21d9000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004c6d7eb6e73802734510a555f256cc005ae556bde8cc9c6a93b21aff4b16c71ee90b3",
+        ),
+    ];
+    for (algo, expected) in cases {
+        assert_eq!(hash_text(algo, ""), expected, "{algo}");
+    }
+}
+
+#[test]
+fn fnv1a_published_vectors() {
+    // From the FNV reference test suite: the one-byte input "a".
+    assert_eq!(hash_text(Algorithm::Fnv1a32, "a"), "e40c292c");
+    assert_eq!(hash_text(Algorithm::Fnv1a64, "a"), "af63dc4c8601ec8c");
+}
+
+#[test]
+fn extra_algorithms_match_reference_on_bulk_data() {
+    let data = sample(10_000);
+    let cases = [
+        (Algorithm::Fnv1a32, "9ed756c5"),
+        (Algorithm::Fnv1a64, "56705d6efea61925"),
+        (Algorithm::Fnv1a128, "da5963169823d51524067f95bf06cfad"),
+        (
+            Algorithm::Fnv1a256,
+            "29636aa6b8f68f362e4f9950400af31cf843dee0fc1532ca08bc0b9721480e35",
+        ),
+        (
+            Algorithm::Fnv1a512,
+            "41909566a87c0909b06e3fe844b71fcc1d1cab097cb36a05e9627e6dec02c715f3408e60b3ae88fe4d2d3d23cacf73493a64dd9f90ec96f20faff3d6412d3389",
+        ),
+        (
+            Algorithm::Fnv1a1024,
+            "0287d9be0446fa5612942f67eb73e9cea3d5f9561e4f8cc7a87cb88e406f6c7656077461baa1ea9dc0adef248adc39c563ef6ed48474bf828cbb9b3d8a546283b3382a7c06183f7e2b86ecdd8b3ecaccd8bbc04a23beadf35f1e1a7b170727de719d1d7b3ecf1bcba76a7e58e8877554e85e016eb29c0684f5ec35c07821b3f3",
+        ),
+        (
+            Algorithm::Sha3_224,
+            "af60e2dc0a241166d8282bc43a37954f7e544f680ad174937daae2c6",
+        ),
+        (
+            Algorithm::Sha3_384,
+            "01b178901a5cceac02fde159a5c0c0b6b803a0f13cab9460f5f632c60323258e2943b23c7df342ff1e01d1ed2377b147",
+        ),
+        (
+            Algorithm::Blake2b,
+            "14048a3b7058dd234e09bf1f702e7bd0e9a603aa40b4b6f7647c379ee949d83e85c092a107a67ece4aebe35a9e30c6df5ced6f587cd3a031f36dd4ff7942e8f8",
+        ),
+    ];
+    for (algo, expected) in cases {
+        assert_eq!(hash_bytes(algo, &data), expected, "{algo}");
+    }
+}
+
+#[test]
+fn new_algorithm_names_and_lengths() {
+    for (name, algo, bits) in [
+        ("FNV-1A-32", Algorithm::Fnv1a32, 32),
+        ("fnv1a64", Algorithm::Fnv1a64, 64),
+        ("FNV-1A-128", Algorithm::Fnv1a128, 128),
+        ("fnv_1a_256", Algorithm::Fnv1a256, 256),
+        ("FNV-1A-512", Algorithm::Fnv1a512, 512),
+        ("FNV-1A-1024", Algorithm::Fnv1a1024, 1024),
+    ] {
+        assert_eq!(name.parse::<Algorithm>().unwrap(), algo);
+        assert_eq!(algo.digest_len() * 8, bits);
+        assert!(algo.is_weak());
+    }
+    assert_eq!("blake2b".parse::<Algorithm>().unwrap(), Algorithm::Blake2b);
+    assert_eq!(
+        "SHA3-224".parse::<Algorithm>().unwrap(),
+        Algorithm::Sha3_224
+    );
+    assert_eq!(
+        "sha3_384".parse::<Algorithm>().unwrap(),
+        Algorithm::Sha3_384
+    );
+    assert!(!Algorithm::Blake2b.is_weak());
+    assert!(!Algorithm::Sha3_224.is_weak());
 }

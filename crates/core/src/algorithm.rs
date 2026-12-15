@@ -4,7 +4,7 @@ use std::str::FromStr;
 /// A supported hash / checksum algorithm.
 ///
 /// The first seven are the ones the original Android Hash Checker offers;
-/// the rest are extras.
+/// the rest are extras (SHA-3, BLAKE2b, BLAKE3 and the FNV-1a family).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Algorithm {
     Md5,
@@ -14,14 +14,23 @@ pub enum Algorithm {
     Sha384,
     Sha512,
     Crc32,
+    Sha3_224,
     Sha3_256,
+    Sha3_384,
     Sha3_512,
+    Blake2b,
     Blake3,
+    Fnv1a32,
+    Fnv1a64,
+    Fnv1a128,
+    Fnv1a256,
+    Fnv1a512,
+    Fnv1a1024,
 }
 
 impl Algorithm {
     /// Every supported algorithm, in display order.
-    pub const ALL: [Algorithm; 10] = [
+    pub const ALL: [Algorithm; 19] = [
         Algorithm::Md5,
         Algorithm::Sha1,
         Algorithm::Sha224,
@@ -29,9 +38,18 @@ impl Algorithm {
         Algorithm::Sha384,
         Algorithm::Sha512,
         Algorithm::Crc32,
+        Algorithm::Sha3_224,
         Algorithm::Sha3_256,
+        Algorithm::Sha3_384,
         Algorithm::Sha3_512,
+        Algorithm::Blake2b,
         Algorithm::Blake3,
+        Algorithm::Fnv1a32,
+        Algorithm::Fnv1a64,
+        Algorithm::Fnv1a128,
+        Algorithm::Fnv1a256,
+        Algorithm::Fnv1a512,
+        Algorithm::Fnv1a1024,
     ];
 
     /// Human readable name, e.g. `SHA-256`.
@@ -44,22 +62,35 @@ impl Algorithm {
             Algorithm::Sha384 => "SHA-384",
             Algorithm::Sha512 => "SHA-512",
             Algorithm::Crc32 => "CRC-32",
+            Algorithm::Sha3_224 => "SHA3-224",
             Algorithm::Sha3_256 => "SHA3-256",
+            Algorithm::Sha3_384 => "SHA3-384",
             Algorithm::Sha3_512 => "SHA3-512",
+            Algorithm::Blake2b => "BLAKE2b",
             Algorithm::Blake3 => "BLAKE3",
+            Algorithm::Fnv1a32 => "FNV-1A-32",
+            Algorithm::Fnv1a64 => "FNV-1A-64",
+            Algorithm::Fnv1a128 => "FNV-1A-128",
+            Algorithm::Fnv1a256 => "FNV-1A-256",
+            Algorithm::Fnv1a512 => "FNV-1A-512",
+            Algorithm::Fnv1a1024 => "FNV-1A-1024",
         }
     }
 
     /// Length of the raw digest in bytes.
     pub fn digest_len(self) -> usize {
         match self {
-            Algorithm::Crc32 => 4,
-            Algorithm::Md5 => 16,
+            Algorithm::Crc32 | Algorithm::Fnv1a32 => 4,
+            Algorithm::Fnv1a64 => 8,
+            Algorithm::Md5 | Algorithm::Fnv1a128 => 16,
             Algorithm::Sha1 => 20,
-            Algorithm::Sha224 => 28,
-            Algorithm::Sha256 | Algorithm::Sha3_256 | Algorithm::Blake3 => 32,
-            Algorithm::Sha384 => 48,
-            Algorithm::Sha512 | Algorithm::Sha3_512 => 64,
+            Algorithm::Sha224 | Algorithm::Sha3_224 => 28,
+            Algorithm::Sha256 | Algorithm::Sha3_256 | Algorithm::Blake3 | Algorithm::Fnv1a256 => 32,
+            Algorithm::Sha384 | Algorithm::Sha3_384 => 48,
+            Algorithm::Sha512 | Algorithm::Sha3_512 | Algorithm::Blake2b | Algorithm::Fnv1a512 => {
+                64
+            }
+            Algorithm::Fnv1a1024 => 128,
         }
     }
 
@@ -69,26 +100,48 @@ impl Algorithm {
     }
 
     /// `true` for algorithms that must not be relied on to detect tampering
-    /// (CRC-32 is not a cryptographic hash; MD5 and SHA-1 have known
+    /// (CRC-32 and FNV are not cryptographic hashes; MD5 and SHA-1 have known
     /// collision attacks). They are still fine for spotting a corrupt download.
     pub fn is_weak(self) -> bool {
-        matches!(self, Algorithm::Crc32 | Algorithm::Md5 | Algorithm::Sha1)
+        matches!(
+            self,
+            Algorithm::Crc32
+                | Algorithm::Md5
+                | Algorithm::Sha1
+                | Algorithm::Fnv1a32
+                | Algorithm::Fnv1a64
+                | Algorithm::Fnv1a128
+                | Algorithm::Fnv1a256
+                | Algorithm::Fnv1a512
+                | Algorithm::Fnv1a1024
+        )
     }
 
     /// Algorithms whose hex digest has the given length, most likely first.
     ///
-    /// 64 hex characters is ambiguous (SHA-256, SHA3-256 and BLAKE3 all
-    /// produce it); SHA-256 is listed first because it is by far the most
-    /// common.
+    /// Several lengths are ambiguous (64 hex characters is SHA-256, SHA3-256,
+    /// BLAKE3 or FNV-1a-256); the most common algorithm is listed first.
     pub fn candidates_for_hex_len(len: usize) -> Vec<Algorithm> {
         match len {
-            8 => vec![Algorithm::Crc32],
-            32 => vec![Algorithm::Md5],
+            8 => vec![Algorithm::Crc32, Algorithm::Fnv1a32],
+            16 => vec![Algorithm::Fnv1a64],
+            32 => vec![Algorithm::Md5, Algorithm::Fnv1a128],
             40 => vec![Algorithm::Sha1],
-            56 => vec![Algorithm::Sha224],
-            64 => vec![Algorithm::Sha256, Algorithm::Sha3_256, Algorithm::Blake3],
-            96 => vec![Algorithm::Sha384],
-            128 => vec![Algorithm::Sha512, Algorithm::Sha3_512],
+            56 => vec![Algorithm::Sha224, Algorithm::Sha3_224],
+            64 => vec![
+                Algorithm::Sha256,
+                Algorithm::Sha3_256,
+                Algorithm::Blake3,
+                Algorithm::Fnv1a256,
+            ],
+            96 => vec![Algorithm::Sha384, Algorithm::Sha3_384],
+            128 => vec![
+                Algorithm::Sha512,
+                Algorithm::Sha3_512,
+                Algorithm::Blake2b,
+                Algorithm::Fnv1a512,
+            ],
+            256 => vec![Algorithm::Fnv1a1024],
             _ => Vec::new(),
         }
     }
@@ -131,9 +184,18 @@ impl FromStr for Algorithm {
             "sha384" => Algorithm::Sha384,
             "sha512" => Algorithm::Sha512,
             "crc32" => Algorithm::Crc32,
+            "sha3224" => Algorithm::Sha3_224,
             "sha3256" => Algorithm::Sha3_256,
+            "sha3384" => Algorithm::Sha3_384,
             "sha3512" => Algorithm::Sha3_512,
+            "blake2b" => Algorithm::Blake2b,
             "blake3" => Algorithm::Blake3,
+            "fnv1a32" => Algorithm::Fnv1a32,
+            "fnv1a64" => Algorithm::Fnv1a64,
+            "fnv1a128" => Algorithm::Fnv1a128,
+            "fnv1a256" => Algorithm::Fnv1a256,
+            "fnv1a512" => Algorithm::Fnv1a512,
+            "fnv1a1024" => Algorithm::Fnv1a1024,
             _ => return Err(ParseAlgorithmError(s.to_string())),
         })
     }

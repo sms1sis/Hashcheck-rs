@@ -95,7 +95,7 @@ fn run(cli: Cli) -> Result<u8, String> {
                 if single {
                     println!("{h}");
                 } else {
-                    println!("{:<9} {h}", a.name());
+                    println!("{:<11} {h}", a.name());
                 }
             }
             Ok(EXIT_OK)
@@ -118,7 +118,7 @@ fn run(cli: Cli) -> Result<u8, String> {
                 } else {
                     ""
                 };
-                println!("{:<9} {} hex chars{note}", a.name(), a.hex_len());
+                println!("{:<11} {} hex chars{note}", a.name(), a.hex_len());
             }
             Ok(EXIT_OK)
         }
@@ -173,7 +173,7 @@ fn cmd_hash(path: &str, algos: &[Algorithm]) -> Result<u8, String> {
         println!("{}  {path}", results[0].1);
     } else {
         for (a, h) in results {
-            println!("{:<9} {h}", a.name());
+            println!("{:<11} {h}", a.name());
         }
     }
     Ok(EXIT_OK)

@@ -18,7 +18,7 @@ your phone (Android 6.0 or newer). Each release also has a `.sha256` file, so yo
 can check the download:
 
 ```
-sha256sum -c HashCheckerRS-universal-v0.1.0.apk.sha256
+sha256sum -c HashCheckerRS-universal-v0.3.0.apk.sha256
 ```
 
 The app can tell you when a newer release exists (menu, **Check for updates**).
@@ -28,15 +28,17 @@ The app can tell you when a newer release exists (menu, **Check for updates**).
 | | Original | Here |
 |---|---|---|
 | MD5, SHA-1, SHA-224, SHA-256, SHA-384, SHA-512, CRC-32 | yes | yes |
-| SHA3-256, SHA3-512, BLAKE3 | | yes |
+| SHA3-224, SHA3-256, SHA3-384, SHA3-512 | | yes |
+| BLAKE2b (512-bit), BLAKE3 | | yes |
+| FNV-1a 32, 64, 128, 256, 512, 1024 | | yes |
 | Hash text | yes | yes |
 | Hash a file | yes | yes (streamed, several algorithms in one read, progress and cancel) |
 | Compare with an expected hash | yes | yes (ignores case, spaces, `0x`, `ab:cd:` styles; picks the algorithm from the hash length) |
 | Take the expected hash from a `SHA256SUMS` / `*.md5` file | | yes (GNU and BSD formats) |
 | Hash a whole folder, output a checksum list | | yes |
-| Light and dark theme | yes | yes (Material You colours on Android 12+) |
+| Light and dark theme | yes | yes, switchable in the app: System, Light, Dark, AMOLED black (Material You colours on Android 12+) |
 
-MD5, SHA-1 and CRC-32 are labelled as catching accidental corruption only.
+MD5, SHA-1, CRC-32 and the FNV-1a hashes are labelled as catching accidental corruption only.
 The Android app's only permission is internet access, used when you choose
 **Check for updates** (it asks GitHub for the latest release). Files and text are
 never uploaded.
@@ -66,7 +68,7 @@ Exit codes: `0` everything matched, `1` error, `2` a hash did not match.
 ## Tests
 
 ```
-cargo test --workspace            # known-answer vectors for every algorithm, streaming, checksum files, folders
+cargo test --workspace            # known-answer vectors for every algorithm (FNV-1a checked against an independent reference), streaming, checksum files, folders
 crates/jni/host-test/run.sh       # loads the JNI library in a desktop JVM and calls every native function
 ```
 
@@ -112,8 +114,8 @@ and installs on a device. It has no automated UI tests yet.
 ## Privacy
 
 Hashing happens on the device. The app asks for one permission, internet, and uses
-it for one request: when you choose **Check for updates**, it asks the GitHub API
-for the latest release. It has no analytics, no ads and no accounts. Files are
+it for one request: when you choose **Check for updates**, it asks GitHub which
+release is the latest (it reads the `releases/latest` redirect). It has no analytics, no ads and no accounts. Files are
 opened through the system file picker, so it needs no storage permission.
 
 ## Contributing

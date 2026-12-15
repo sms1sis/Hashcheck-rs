@@ -44,7 +44,9 @@ public class HostTest {
         check(nb.version().matches("\\d+\\.\\d+\\.\\d+"), "version " + nb.version());
         check(Arrays.asList(nb.algorithms()).equals(List.of(
                 "MD5", "SHA-1", "SHA-224", "SHA-256", "SHA-384", "SHA-512",
-                "CRC-32", "SHA3-256", "SHA3-512", "BLAKE3")), "algorithms list");
+                "CRC-32", "SHA3-224", "SHA3-256", "SHA3-384", "SHA3-512", "BLAKE2b", "BLAKE3",
+                "FNV-1A-32", "FNV-1A-64", "FNV-1A-128", "FNV-1A-256", "FNV-1A-512",
+                "FNV-1A-1024")), "algorithms list");
 
         // text
         check(nb.hashText("SHA-256", "abc").equals(
@@ -133,8 +135,8 @@ public class HostTest {
         check(!nb.compare(h, h.substring(0, 63) + "0"), "compare detects a one-character difference");
         check(nb.isValidHex("abcd") && !nb.isValidHex("xyz") && !nb.isValidHex(""), "isValidHex");
         check(nb.normalizeHash("AB:cd:EF").equals("abcdef"), "normalizeHash");
-        check(Arrays.asList(nb.detectAlgorithms(h)).equals(List.of("SHA-256", "SHA3-256", "BLAKE3")), "detect 64 hex chars");
-        check(Arrays.asList(nb.detectAlgorithms("d41d8cd98f00b204e9800998ecf8427e")).equals(List.of("MD5")), "detect md5");
+        check(Arrays.asList(nb.detectAlgorithms(h)).equals(List.of("SHA-256", "SHA3-256", "BLAKE3", "FNV-1A-256")), "detect 64 hex chars");
+        check(Arrays.asList(nb.detectAlgorithms("d41d8cd98f00b204e9800998ecf8427e")).equals(List.of("MD5", "FNV-1A-128")), "detect md5");
         check(nb.detectAlgorithms("not hex").length == 0, "detect non-hex gives empty array");
 
         // checksum file parsing
@@ -144,7 +146,9 @@ public class HostTest {
                 && p[4].equals("x y.bin") && p[5].equals("SHA3-256"), "parseChecksumFile triples");
         check(nb.parseChecksumFile("garbage").length == 0, "parseChecksumFile garbage -> empty");
 
-        check(Arrays.asList(nb.weakAlgorithms()).equals(List.of("MD5", "SHA-1", "CRC-32")), "weakAlgorithms");
+        check(Arrays.asList(nb.weakAlgorithms()).equals(List.of(
+                "MD5", "SHA-1", "CRC-32", "FNV-1A-32", "FNV-1A-64", "FNV-1A-128", "FNV-1A-256",
+                "FNV-1A-512", "FNV-1A-1024")), "weakAlgorithms");
         String[] hit = nb.lookupChecksum(sums, "/sdcard/Download/ABC.TXT");
         check(hit.length == 2 && hit[0].equals(h) && hit[1].equals("SHA-256"), "lookupChecksum finds by base name, guesses algorithm");
         hit = nb.lookupChecksum(sums, "x y.bin");

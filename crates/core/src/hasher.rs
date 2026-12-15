@@ -1,7 +1,10 @@
 use crate::Algorithm;
-use md5::Digest;
+use crate::fnv::{
+    FNV128_OFFSET, FNV256_OFFSET, FNV512_OFFSET, FNV1024_OFFSET, Fnv32, Fnv64, Fnv128, Fnv256,
+    Fnv512, Fnv1024,
+};
+use digest::Digest;
 use rayon::prelude::*;
-use sha1::Digest as Sha1Digest;
 
 /// Below this many bytes, handing work to other threads costs more than it saves.
 const BLAKE3_PARALLEL_MIN: usize = 128 * 1024;
@@ -15,9 +18,18 @@ enum State {
     Sha384(sha2::Sha384),
     Sha512(sha2::Sha512),
     Crc32(crc32fast::Hasher),
+    Sha3_224(sha3::Sha3_224),
     Sha3_256(sha3::Sha3_256),
+    Sha3_384(sha3::Sha3_384),
     Sha3_512(sha3::Sha3_512),
+    Blake2b(Box<blake2::Blake2b512>),
     Blake3(Box<blake3::Hasher>),
+    Fnv32(Fnv32),
+    Fnv64(Fnv64),
+    Fnv128(Fnv128),
+    Fnv256(Fnv256),
+    Fnv512(Fnv512),
+    Fnv1024(Box<Fnv1024>),
 }
 
 /// Incremental hasher for a single algorithm.
@@ -36,9 +48,18 @@ impl Hasher {
             Algorithm::Sha384 => State::Sha384(sha2::Sha384::new()),
             Algorithm::Sha512 => State::Sha512(sha2::Sha512::new()),
             Algorithm::Crc32 => State::Crc32(crc32fast::Hasher::new()),
+            Algorithm::Sha3_224 => State::Sha3_224(sha3::Sha3_224::new()),
             Algorithm::Sha3_256 => State::Sha3_256(sha3::Sha3_256::new()),
+            Algorithm::Sha3_384 => State::Sha3_384(sha3::Sha3_384::new()),
             Algorithm::Sha3_512 => State::Sha3_512(sha3::Sha3_512::new()),
+            Algorithm::Blake2b => State::Blake2b(Box::new(blake2::Blake2b512::new())),
             Algorithm::Blake3 => State::Blake3(Box::new(blake3::Hasher::new())),
+            Algorithm::Fnv1a32 => State::Fnv32(Fnv32::new()),
+            Algorithm::Fnv1a64 => State::Fnv64(Fnv64::new()),
+            Algorithm::Fnv1a128 => State::Fnv128(Fnv128::new(FNV128_OFFSET)),
+            Algorithm::Fnv1a256 => State::Fnv256(Fnv256::new(FNV256_OFFSET)),
+            Algorithm::Fnv1a512 => State::Fnv512(Fnv512::new(FNV512_OFFSET)),
+            Algorithm::Fnv1a1024 => State::Fnv1024(Box::new(Fnv1024::new(FNV1024_OFFSET))),
         };
         Hasher { algorithm, state }
     }
@@ -56,8 +77,17 @@ impl Hasher {
             State::Sha384(h) => h.update(data),
             State::Sha512(h) => h.update(data),
             State::Crc32(h) => h.update(data),
+            State::Sha3_224(h) => h.update(data),
             State::Sha3_256(h) => h.update(data),
+            State::Sha3_384(h) => h.update(data),
             State::Sha3_512(h) => h.update(data),
+            State::Blake2b(h) => h.update(data),
+            State::Fnv32(h) => h.update(data),
+            State::Fnv64(h) => h.update(data),
+            State::Fnv128(h) => h.update(data),
+            State::Fnv256(h) => h.update(data),
+            State::Fnv512(h) => h.update(data),
+            State::Fnv1024(h) => h.update(data),
             State::Blake3(h) => {
                 // Same digest either way; BLAKE3 is a tree hash, so it can
                 // split one large buffer across cores.
@@ -81,9 +111,18 @@ impl Hasher {
             State::Sha384(h) => h.finalize().to_vec(),
             State::Sha512(h) => h.finalize().to_vec(),
             State::Crc32(h) => h.finalize().to_be_bytes().to_vec(),
+            State::Sha3_224(h) => h.finalize().to_vec(),
             State::Sha3_256(h) => h.finalize().to_vec(),
+            State::Sha3_384(h) => h.finalize().to_vec(),
             State::Sha3_512(h) => h.finalize().to_vec(),
+            State::Blake2b(h) => h.finalize().to_vec(),
             State::Blake3(h) => h.finalize().as_bytes().to_vec(),
+            State::Fnv32(h) => h.finalize(),
+            State::Fnv64(h) => h.finalize(),
+            State::Fnv128(h) => h.finalize(),
+            State::Fnv256(h) => h.finalize(),
+            State::Fnv512(h) => h.finalize(),
+            State::Fnv1024(h) => h.finalize(),
         }
     }
 
