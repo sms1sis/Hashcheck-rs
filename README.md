@@ -27,16 +27,41 @@ The app can tell you when a newer release exists (menu, **Check for updates**).
 
 | | Original | Here |
 |---|---|---|
-| MD5, SHA-1, SHA-224, SHA-256, SHA-384, SHA-512, CRC-32 | yes | yes |
-| SHA3-224, SHA3-256, SHA3-384, SHA3-512 | | yes |
-| BLAKE2b (512-bit), BLAKE3 | | yes |
-| FNV-1a 32, 64, 128, 256, 512, 1024 | | yes |
+| All the algorithms in the list below | yes | yes |
+| BLAKE3 | | yes |
 | Hash text | yes | yes |
 | Hash a file | yes | yes (streamed, several algorithms in one read, progress and cancel) |
 | Compare with an expected hash | yes | yes (ignores case, spaces, `0x`, `ab:cd:` styles; picks the algorithm from the hash length) |
 | Take the expected hash from a `SHA256SUMS` / `*.md5` file | | yes (GNU and BSD formats) |
 | Hash a whole folder, output a checksum list | | yes |
 | Light and dark theme | yes | yes, switchable in the app: System, Light, Dark, AMOLED black (Material You colours on Android 12+) |
+
+### Supported algorithms
+
+Every algorithm the original Hash Checker offers is supported here too. BLAKE3 is the
+only addition. "Since" is the version of the original app that introduced it.
+
+| Name | Since (original app) | Status |
+|---|---|---|
+| [MD5](https://en.wikipedia.org/wiki/MD5) | 1.0.0 | Supporting |
+| [SHA-1](https://en.wikipedia.org/wiki/SHA-1) | 1.0.0 | Supporting |
+| [SHA-224](https://en.wikipedia.org/wiki/SHA-2) | 1.4.0 | Supporting |
+| [SHA-256](https://en.wikipedia.org/wiki/SHA-2) | 1.0.0 | Supporting |
+| [SHA-384](https://en.wikipedia.org/wiki/SHA-2) | 1.4.0 | Supporting |
+| [SHA-512](https://en.wikipedia.org/wiki/SHA-2) | 1.0.0 | Supporting |
+| [CRC-32](https://en.wikipedia.org/wiki/Cyclic_redundancy_check) | 2.9.0 | Supporting |
+| [SHA3-224](https://en.wikipedia.org/wiki/SHA-3) | 3.6.5 | Supporting |
+| [SHA3-256](https://en.wikipedia.org/wiki/SHA-3) | 3.6.5 | Supporting |
+| [SHA3-384](https://en.wikipedia.org/wiki/SHA-3) | 3.6.5 | Supporting |
+| [SHA3-512](https://en.wikipedia.org/wiki/SHA-3) | 3.6.5 | Supporting |
+| [BLAKE2b](https://en.wikipedia.org/wiki/BLAKE_(hash_function)) (512-bit) | 3.7.2 | Supporting |
+| [FNV-1A-32](https://en.wikipedia.org/wiki/Fowler%E2%80%93Noll%E2%80%93Vo_hash_function) | 3.7.2 | Supporting |
+| FNV-1A-64 | 3.7.2 | Supporting |
+| FNV-1A-128 | 3.7.2 | Supporting |
+| FNV-1A-256 | 3.7.2 | Supporting |
+| FNV-1A-512 | 3.7.2 | Supporting |
+| FNV-1A-1024 | 3.7.2 | Supporting |
+| [BLAKE3](https://en.wikipedia.org/wiki/BLAKE_(hash_function)#BLAKE3) | not in the original | Supporting |
 
 MD5, SHA-1, CRC-32 and the FNV-1a hashes are labelled as catching accidental corruption only.
 The Android app's only permission is internet access, used when you choose
@@ -130,4 +155,4 @@ cargo test --workspace
 
 ## License
 
-GPL-3.0-or-later. See `LICENSE`. Needs Rust 1.85 or newer (edition 2024).
+GPL-3.0-or-later. See `LICENSE`. Needs Rust 1.100 or newer (edition 2024).

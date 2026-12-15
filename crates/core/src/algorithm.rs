@@ -3,8 +3,8 @@ use std::str::FromStr;
 
 /// A supported hash / checksum algorithm.
 ///
-/// The first seven are the ones the original Android Hash Checker offers;
-/// the rest are extras (SHA-3, BLAKE2b, BLAKE3 and the FNV-1a family).
+/// Every algorithm of the original Android Hash Checker is covered. BLAKE3 is
+/// the one extra.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Algorithm {
     Md5,

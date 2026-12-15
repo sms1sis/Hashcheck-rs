@@ -9,9 +9,9 @@
   GitHub API, which allows only 60 requests an hour per IP address and so blocks
   shared mobile and VPN connections; it now reads the `releases/latest` redirect
   on github.com, which has no such limit.
-- New algorithms: SHA3-224, SHA3-384, BLAKE2b (512-bit digest) and FNV-1a in
-  32, 64, 128, 256, 512 and 1024 bits. Every algorithm of the original Hash
-  Checker is now covered.
+- Added SHA3-224, SHA3-384, BLAKE2b (512-bit digest) and FNV-1a in 32, 64, 128,
+  256, 512 and 1024 bits, so every algorithm of the original Hash Checker is now
+  covered (BLAKE3 remains the one extra).
 - The wide FNV-1a variants are unrolled at compile time: 256-bit runs about 6x
   faster, 512-bit about 4x, 1024-bit about 1.5x. 32 and 64-bit run at the speed of
   the `fnv` crate.
