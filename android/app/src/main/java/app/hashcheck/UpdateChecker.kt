@@ -4,10 +4,15 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
-private const val LATEST_RELEASE_API =
-    "https://api.github.com/repos/sms1sis/Hashcheck-rs/releases/latest"
+/**
+ * `/releases/latest` redirects to `/releases/tag/<tag>` of the newest release.
+ * Reading that redirect needs no API call, so it is not subject to the GitHub
+ * API's 60-requests-per-hour-per-IP limit (which shared mobile and VPN
+ * addresses hit easily and which answers with HTTP 403).
+ */
+private const val LATEST_RELEASE_URL = "https://github.com/sms1sis/Hashcheck-rs/releases/latest"
+private const val TAG_MARKER = "/releases/tag/"
 
 sealed interface UpdateResult {
     data class Available(val version: String, val url: String) : UpdateResult
@@ -16,26 +21,36 @@ sealed interface UpdateResult {
 }
 
 /**
- * Ask GitHub for the latest published release. This is the app's only network
+ * Ask GitHub which release is the latest. This is the app's only network
  * request, made only when the user chooses "Check for updates".
  */
 suspend fun checkForUpdate(installed: String): UpdateResult = withContext(Dispatchers.IO) {
     try {
-        val connection = URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection
+        val connection = URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection
         try {
+            connection.requestMethod = "HEAD"
+            connection.instanceFollowRedirects = false
             connection.connectTimeout = 10_000
             connection.readTimeout = 10_000
-            connection.setRequestProperty("Accept", "application/vnd.github+json")
             connection.setRequestProperty("User-Agent", "HashCheckerRS")
             when (val code = connection.responseCode) {
-                HttpURLConnection.HTTP_OK -> {
-                    val body = connection.inputStream.bufferedReader().use { it.readText() }
-                    val release = JSONObject(body)
-                    val latest = release.getString("tag_name").removePrefix("v")
-                    if (isNewer(latest, installed)) {
-                        UpdateResult.Available(latest, release.getString("html_url"))
+                HttpURLConnection.HTTP_MOVED_PERM,
+                HttpURLConnection.HTTP_MOVED_TEMP,
+                HttpURLConnection.HTTP_SEE_OTHER,
+                307,
+                308 -> {
+                    val location = connection.getHeaderField("Location").orEmpty()
+                    val tag = location.substringAfter(TAG_MARKER, "").substringBefore('?')
+                    if (tag.isEmpty()) {
+                        // Redirected somewhere other than a tag page: no release yet.
+                        UpdateResult.Failed("No published release found.")
                     } else {
-                        UpdateResult.UpToDate
+                        val latest = tag.removePrefix("v")
+                        if (isNewer(latest, installed)) {
+                            UpdateResult.Available(latest, location)
+                        } else {
+                            UpdateResult.UpToDate
+                        }
                     }
                 }
                 HttpURLConnection.HTTP_NOT_FOUND -> UpdateResult.Failed("No published release found.")
