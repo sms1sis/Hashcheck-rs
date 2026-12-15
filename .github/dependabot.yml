@@ -1,14 +1,45 @@
 version: 2
 updates:
-  - package-ecosystem: github-actions
-    directory: /
+  - package-ecosystem: "github-actions"
+    directory: "/"
     schedule:
-      interval: monthly
-  - package-ecosystem: cargo
-    directory: /
+      interval: "monthly"
+    cooldown:
+      default-days: 4
+    groups:
+      actions-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "cargo"
+    directory: "/"
     schedule:
-      interval: monthly
-  - package-ecosystem: gradle
-    directory: /android
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 4
+    groups:
+      cargo-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  - package-ecosystem: "gradle"
+    directory: "/android"
     schedule:
-      interval: monthly
+      interval: "monthly"
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 4
+    groups:
+      gradle-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
