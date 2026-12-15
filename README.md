@@ -68,6 +68,16 @@ The Android app's only permission is internet access, used when you choose
 **Check for updates** (it asks GitHub for the latest release). Files and text are
 never uploaded.
 
+## Screenshots (Dark theme)
+
+<br/>
+<p align="center">
+  <img src="screenshots/ss1.png" width="150" />
+  <img src="screenshots/ss2.png" width="150" />
+  <img src="screenshots/ss3.png" width="150" />
+</p>
+<br/>
+
 ## Layout
 
 ```
