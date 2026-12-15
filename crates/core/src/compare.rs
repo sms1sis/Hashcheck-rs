@@ -23,7 +23,7 @@ pub fn normalize_hash(input: &str) -> String {
 /// `true` if the (normalized) string is non-empty, even-length hex.
 pub fn is_valid_hex(input: &str) -> bool {
     let s = normalize_hash(input);
-    !s.is_empty() && s.len() % 2 == 0 && s.bytes().all(|b| b.is_ascii_hexdigit())
+    !s.is_empty() && s.len().is_multiple_of(2) && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// Compare two hashes after normalizing both. The comparison itself takes

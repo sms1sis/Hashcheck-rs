@@ -33,20 +33,18 @@ fn parse_line(line: &str) -> Option<ChecksumEntry> {
     }
 
     // BSD: ALGO (name) = hex
-    if let Some(open) = line.find(" (") {
-        if let Some(close) = line.rfind(") = ") {
-            if close > open {
-                if let Ok(algorithm) = line[..open].parse::<Algorithm>() {
-                    let hash = normalize_hash(&line[close + 4..]);
-                    if is_valid_hex(&hash) {
-                        return Some(ChecksumEntry {
-                            hash,
-                            file: line[open + 2..close].to_string(),
-                            algorithm: Some(algorithm),
-                        });
-                    }
-                }
-            }
+    if let Some(open) = line.find(" (")
+        && let Some(close) = line.rfind(") = ")
+        && close > open
+        && let Ok(algorithm) = line[..open].parse::<Algorithm>()
+    {
+        let hash = normalize_hash(&line[close + 4..]);
+        if is_valid_hex(&hash) {
+            return Some(ChecksumEntry {
+                hash,
+                file: line[open + 2..close].to_string(),
+                algorithm: Some(algorithm),
+            });
         }
     }
 
