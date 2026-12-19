@@ -8,7 +8,17 @@ Android app: generate hashes of text, files and folders, and compare them with
 the hash you were given. The hashing runs in Rust; the Android app is a thin
 Kotlin/Compose shell around it, and the same core powers a command-line tool.
 
-This is a fresh implementation, not a fork. No code from the original was used.
+**This is a fresh implementation, not a fork. No code from the original was used.**
+
+## Screenshots (Dark theme)
+
+<br/>
+<p align="center">
+  <img src="screenshots/ss1.png" width="150" />
+  <img src="screenshots/ss2.png" width="150" />
+  <img src="screenshots/ss3.png" width="150" />
+</p>
+<br/>
 
 ## Install
 
@@ -67,16 +77,6 @@ MD5, SHA-1, CRC-32 and the FNV-1a hashes are labelled as catching accidental cor
 The Android app's only permission is internet access, used when you choose
 **Check for updates** (it asks GitHub for the latest release). Files and text are
 never uploaded.
-
-## Screenshots (Dark theme)
-
-<br/>
-<p align="center">
-  <img src="screenshots/ss1.png" width="150" />
-  <img src="screenshots/ss2.png" width="150" />
-  <img src="screenshots/ss3.png" width="150" />
-</p>
-<br/>
 
 ## Layout
 
