@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -324,7 +325,7 @@ class HashViewModel(application: Application) : AndroidViewModel(application) {
         cancelRequested = true
     }
 
-    private fun start(initialNote: String? = null, block: suspend () -> Unit) {
+    private fun start(initialNote: String? = null, block: suspend CoroutineScope.() -> Unit) {
         cancelRequested = false
         clearOutput()
         message = initialNote

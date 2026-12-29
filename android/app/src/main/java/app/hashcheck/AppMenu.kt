@@ -135,7 +135,7 @@ private fun AboutDialog(version: String, onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
         dismissButton = {
-            TextButton(onClick = { runCatching { uriHandler.openUri(SOURCE_URL) } }) {
+            TextButton(onClick = { try { uriHandler.openUri(SOURCE_URL) } catch (_: Exception) {} }) {
                 Text("Source code")
             }
         },
@@ -165,7 +165,7 @@ private fun UpdateDialog(version: String, onDismiss: () -> Unit) {
         },
         confirmButton = {
             if (current is UpdateResult.Available) {
-                TextButton(onClick = { runCatching { uriHandler.openUri(current.url) } }) {
+                TextButton(onClick = { try { uriHandler.openUri(current.url) } catch (_: Exception) {} }) {
                     Text("Download")
                 }
             }
