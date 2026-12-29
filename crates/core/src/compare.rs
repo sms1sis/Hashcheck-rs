@@ -11,6 +11,8 @@ pub fn normalize_hash(input: &str) -> String {
         let chunks: Vec<&str> = joined.split(':').collect();
         if chunks.iter().all(|c| c.len() == 2) {
             chunks.concat() // fingerprint style: ab:cd:ef
+        } else if chunks.len() > 2 && chunks[1..].iter().all(|c| c.len() == 2) {
+            chunks[1..].concat() // algo:ab:cd:ef
         } else {
             chunks.last().copied().unwrap_or("").to_string() // algo:hex
         }

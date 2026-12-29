@@ -6,8 +6,8 @@
 //! asked to stop); a Rust panic never unwinds into the JVM.
 
 use hashcheck_core::{
-    Algorithm, HashError, find_entry, hash_reader_multi, hash_text, hashes_equal, is_valid_hex,
-    normalize_hash, parse_checksum_file, resolve_algorithm,
+    Algorithm, HashError, find_entry, hash_reader_multi_pipelined, hash_text, hashes_equal,
+    is_valid_hex, normalize_hash, parse_checksum_file, resolve_algorithm,
 };
 use jni::Env;
 use jni::EnvUnowned;
@@ -19,7 +19,7 @@ use std::fs::File;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 /// Call the progress listener at most once per this many bytes.
-const REPORT_EVERY: u64 = 512 * 1024;
+const REPORT_EVERY: u64 = 1024 * 1024;
 
 enum Fail {
     Message(String),
@@ -196,7 +196,7 @@ pub extern "system" fn Java_app_hashcheck_NativeBridge_hashFd<'l>(
 
         let mut last_reported = 0u64;
         let mut callback_failure: Option<Fail> = None;
-        let result = hash_reader_multi(&algos, file, |done| {
+        let result = hash_reader_multi_pipelined(&algos, file, |done| {
             if listener.is_null() || done - last_reported < REPORT_EVERY {
                 return true;
             }

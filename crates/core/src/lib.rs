@@ -24,7 +24,7 @@ pub use dir::{DirItem, format_checksum_file, hash_dir, walk_files};
 pub use hasher::{Hasher, MultiHasher, to_hex};
 pub use io::{
     BUF_SIZE, HashError, hash_bytes, hash_file, hash_file_multi, hash_reader, hash_reader_multi,
-    hash_text,
+    hash_reader_multi_pipelined, hash_text,
 };
 
 #[cfg(test)]

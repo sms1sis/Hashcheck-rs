@@ -149,6 +149,29 @@ fn progress_reports_growing_totals_and_can_cancel() {
     assert_eq!(calls, 2);
 }
 
+#[test]
+fn pipelined_matches_serial_and_supports_cancel() {
+    let data = sample(BUF_SIZE * 3 + 777);
+    let expected = hash_bytes(Algorithm::Sha256, &data);
+    let mut seen = Vec::new();
+    let got = hash_reader_multi_pipelined(&[Algorithm::Sha256], &data[..], |n| {
+        seen.push(n);
+        true
+    })
+    .unwrap();
+    assert_eq!(got[0].1, expected);
+    assert_eq!(*seen.last().unwrap(), data.len() as u64);
+    assert!(seen.windows(2).all(|w| w[0] < w[1]));
+
+    let mut calls = 0;
+    let cancelled = hash_reader_multi_pipelined(&[Algorithm::Sha256], &data[..], |_| {
+        calls += 1;
+        calls < 2
+    });
+    assert!(matches!(cancelled, Err(HashError::Cancelled)));
+    assert_eq!(calls, 2);
+}
+
 // ---- algorithm names / detection -----------------------------------------
 
 #[test]
@@ -200,6 +223,7 @@ fn normalize_handles_pasted_formats() {
     assert_eq!(normalize_hash("0xCBF43926"), "cbf43926");
     assert_eq!(normalize_hash("ab:CD:ef"), "abcdef");
     assert_eq!(normalize_hash("sha256:ABCD"), "abcd");
+    assert_eq!(normalize_hash("sha256:ab:CD:ef"), "abcdef");
     assert_eq!(normalize_hash("ab cd\tef"), "abcdef");
 }
 
